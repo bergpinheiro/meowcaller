@@ -82,3 +82,62 @@ func TestRelayFanoutSwapAfterCloseFails(t *testing.T) {
 	default:
 	}
 }
+
+// gatedRelayChannel holds a Send until the test opens the gate, so a swap can
+// retire the channel in the middle of it.
+type gatedRelayChannel struct {
+	*fakeRelayChannel
+	entered chan struct{}
+	gate    chan struct{}
+}
+
+func newGatedRelayChannel() *gatedRelayChannel {
+	return &gatedRelayChannel{fakeRelayChannel: newFakeRelayChannel(), entered: make(chan struct{}), gate: make(chan struct{})}
+}
+
+func (c *gatedRelayChannel) Send(packet []byte) (int, error) {
+	close(c.entered)
+	<-c.gate
+	return c.fakeRelayChannel.Send(packet)
+}
+
+func TestRelayFanoutSendRacingASwapReachesTheReplacement(t *testing.T) {
+	for _, primaryOnly := range []bool{false, true} {
+		old, replacement := newGatedRelayChannel(), newFakeRelayChannel()
+		f := newRelayFanout([]relayChannel{old}, [][]byte{nil}, []string{"old"}, []*relayEndpoint{{relayName: "old"}})
+		result := make(chan error, 1)
+		go func() {
+			var err error
+			if primaryOnly {
+				_, err = f.PrimarySend([]byte("rtp"))
+			} else {
+				_, err = f.Send([]byte("rtp"))
+			}
+			result <- err
+		}()
+		<-old.entered
+		if err := f.swap(replacement, &relayEndpoint{relayName: "new"}); err != nil {
+			t.Fatalf("swap: %v", err)
+		}
+		close(old.gate)
+		if err := <-result; err != nil {
+			t.Fatalf("primaryOnly=%v: a send racing the swap failed: %v", primaryOnly, err)
+		}
+		if replacement.sentCount() != 1 {
+			t.Fatalf("primaryOnly=%v: replacement got %d packets, want 1", primaryOnly, replacement.sentCount())
+		}
+		f.Close()
+	}
+}
+
+func TestRelayFanoutSendAfterCloseIsNotRetried(t *testing.T) {
+	ch := newFakeRelayChannel()
+	f := newRelayFanout([]relayChannel{ch}, [][]byte{nil}, []string{"old"}, []*relayEndpoint{{relayName: "old"}})
+	f.Close()
+	if _, err := f.Send([]byte("rtp")); err == nil {
+		t.Fatal("Send on a closed fanout succeeded")
+	}
+	if _, err := f.PrimarySend([]byte("rtp")); err == nil {
+		t.Fatal("PrimarySend on a closed fanout succeeded")
+	}
+}

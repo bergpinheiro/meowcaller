@@ -34,6 +34,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ### merge/upstream-main follow-ups — `implemented`
 
+- A send that races a relay swap goes to the replacement instead of failing,
+  as upstream's `relayLink` did: on a one-relay fanout (a group call) the
+  failed send ended outbound audio for the rest of the call. `Send` and
+  `PrimarySend` retry once on the current channels when a swap happened
+  under them. Unit-tested with a send held across the swap (fails before).
 - A retried `Answer` after the accept failed to send sends it again. The
   one-accept guard was set before sending and stayed set on failure, so the
   retry returned nil without an accept and moved the call to Connecting.

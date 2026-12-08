@@ -29,6 +29,7 @@ type relayFanout struct {
 	mu     sync.Mutex
 	closed bool
 	live   int
+	swaps  uint64
 }
 
 // fanoutBacklog bounds merged inbound packets awaiting Recv. At 60ms audio
@@ -100,9 +101,19 @@ func (f *relayFanout) Send(data []byte) (int, error) {
 		f.mu.Unlock()
 		return 0, errFanoutClosed
 	}
-	chans := f.chans
+	chans, swaps := f.chans, f.swaps
 	f.mu.Unlock()
 
+	n, err := sendToAll(chans, data)
+	if err != nil {
+		if current, replaced := f.replacedSince(swaps); replaced {
+			return sendToAll(current, data)
+		}
+	}
+	return n, err
+}
+
+func sendToAll(chans []relayChannel, data []byte) (int, error) {
 	sent := false
 	var lastErr error
 	for _, ch := range chans {
@@ -119,6 +130,17 @@ func (f *relayFanout) Send(data []byte) (int, error) {
 		return 0, lastErr
 	}
 	return len(data), nil
+}
+
+// replacedSince returns the current channels when a swap happened after the one
+// counted in swaps and the fanout is still open.
+func (f *relayFanout) replacedSince(swaps uint64) ([]relayChannel, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed || f.swaps == swaps {
+		return nil, false
+	}
+	return f.chans, true
 }
 
 // Recv pops the next packet from any relay into buf, blocking like the
@@ -178,9 +200,15 @@ func (f *relayFanout) PrimarySend(data []byte) (int, error) {
 		f.mu.Unlock()
 		return 0, errFanoutClosed
 	}
-	primary := f.chans[0]
+	primary, swaps := f.chans[0], f.swaps
 	f.mu.Unlock()
-	return primary.Send(data)
+	n, err := primary.Send(data)
+	if err != nil {
+		if current, replaced := f.replacedSince(swaps); replaced {
+			return current[0].Send(data)
+		}
+	}
+	return n, err
 }
 
 func (f *relayFanout) Close() error {
@@ -286,6 +314,7 @@ func (f *relayFanout) swap(ch relayChannel, endpoint *relayEndpoint) error {
 	f.allocs = allocs
 	// Counted before the retired reader exits, so its exit is not the last relay dying.
 	f.live++
+	f.swaps++
 	f.mu.Unlock()
 	go f.readLoop(ch)
 	_ = retired.Close()

@@ -34,6 +34,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ### merge/upstream-main follow-ups — `implemented`
 
+- Cleanup after the merge: `relayMediaSender` had no user left, and
+  `TestOwnDeviceRejectKeepsIncomingCallRinging` repeated upstream's
+  `TestRejectOnIncomingCallWaitsForTerminate` (the hosted `:99` decline)
+  now that every reject on an incoming call waits for the terminate; the
+  test helper no longer sets account JIDs nothing reads.
 - The 6 s answered-inbound guard now handles only an error ack on our
   `<accept>` or one with no type. An error ack on another call stanza
   (`relaylatency`, `transport`, `mute_v2`) keeps the call, as upstream does;

@@ -1524,12 +1524,6 @@ func refreshRelayAllocation(group bool, ch *relayFanout, state *groupRelayAlloca
 	return ch.ResendAllocates()
 }
 
-// relayMediaSender is the write half shared by the single relay channel and the
-// fanout, so senders don't care whether one relay or all of them are behind it.
-type relayMediaSender interface {
-	Send(data []byte) (int, error)
-}
-
 type videoSender struct {
 	mu               sync.Mutex
 	pipe             *MediaPipeline

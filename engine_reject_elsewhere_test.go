@@ -177,7 +177,7 @@ func TestHangupOnGroupCallGoesToTheCallScope(t *testing.T) {
 }
 
 func TestRejectAddressesTheDeviceTheOfferCameFrom(t *testing.T) {
-	eng, call := testEngineWithOwnAccountIncomingCall()
+	eng, call := testEngineWithRingingIncomingCall()
 	offerDevice := types.JID{User: "222222222222222", Server: types.HiddenUserServer, Device: 85}
 	callCreator := types.JID{User: "222222222222222", Server: types.HiddenUserServer, Device: 7}
 	eng.calls["CID"].from = offerDevice
@@ -209,7 +209,7 @@ func TestRejectAddressesTheDeviceTheOfferCameFrom(t *testing.T) {
 }
 
 func TestRejectOfAnEndedCallSendsNothing(t *testing.T) {
-	eng, call := testEngineWithOwnAccountIncomingCall()
+	eng, call := testEngineWithRingingIncomingCall()
 	var sent []waBinary.Node
 	eng.sendCallNode = func(_ context.Context, node waBinary.Node) error {
 		sent = append(sent, node)

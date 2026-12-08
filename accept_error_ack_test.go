@@ -39,7 +39,7 @@ func testEngineWithAnsweredIncomingCall(t *testing.T) (*engine, *Call) {
 	grace := acceptErrorAckGrace
 	acceptErrorAckGrace = 30 * time.Millisecond
 	t.Cleanup(func() { acceptErrorAckGrace = grace })
-	eng, call := testEngineWithOwnAccountIncomingCall()
+	eng, call := testEngineWithRingingIncomingCall()
 	eng.calls["CID"].acceptSent = true
 	call.setPhase(CallPhaseConnecting)
 	return eng, call

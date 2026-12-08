@@ -34,6 +34,8 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ### merge/upstream-main follow-ups — `implemented`
 
+- `refreshRelayAllocation` moved above the `videoSender` doc comment, which
+  it had split from its type.
 - Cleanup after the merge: `relayMediaSender` had no user left, and
   `TestOwnDeviceRejectKeepsIncomingCallRinging` repeated upstream's
   `TestRejectOnIncomingCallWaitsForTerminate` (the hosted `:99` decline)

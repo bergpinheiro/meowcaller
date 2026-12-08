@@ -1505,15 +1505,9 @@ func videoRtpDurationSamples(duration time.Duration) uint32 {
 	return samples
 }
 
-// videoSender packetizes encoded H.264 access units (Annex-B) into PT-97 RTP, E2E-SRTP
-// protects them with the video pipeline, and sends them to the relay. The send path is
-// fed encoded H.264 (e.g. from the VideoBridge / WebCodecs), not raw frames.
-//
-// NOT VALIDATED: the video send media path is unproven.
-// refreshRelayAllocation re-sends the relay allocation on a keepalive tick. A group
-// call, including a 1:1 call that became one, keeps its current allocation on the
-// primary relay; a 1:1 call refreshes every relay with its own allocate, since an
-// allocate embeds that relay's token.
+// refreshRelayAllocation re-sends the relay allocation on a keepalive tick: the
+// current group allocation on the primary relay for a group call, or each relay's own
+// allocate for a 1:1 call.
 func refreshRelayAllocation(group bool, ch *relayFanout, state *groupRelayAllocateState) error {
 	if group {
 		return state.SendCurrent(func(packet []byte) error {
@@ -1524,6 +1518,11 @@ func refreshRelayAllocation(group bool, ch *relayFanout, state *groupRelayAlloca
 	return ch.ResendAllocates()
 }
 
+// videoSender packetizes encoded H.264 access units (Annex-B) into PT-97 RTP, E2E-SRTP
+// protects them with the video pipeline, and sends them to the relay. The send path is
+// fed encoded H.264 (e.g. from the VideoBridge / WebCodecs), not raw frames.
+//
+// NOT VALIDATED: the video send media path is unproven.
 type videoSender struct {
 	mu               sync.Mutex
 	pipe             *MediaPipeline

@@ -37,7 +37,7 @@ func TestHangupWhileRingingTerminatesEveryRungDevice(t *testing.T) {
 		return nil
 	}
 	phone, web, companion := ringingDevices()
-	eng.calls["CID"].peerDevices = []types.JID{phone, web, companion}
+	eng.calls["CID"].rungDevices = []types.JID{phone, web, companion}
 
 	if err := call.Hangup(); err != nil {
 		t.Fatalf("Hangup: %v", err)
@@ -65,7 +65,7 @@ func TestHangupAfterAcceptTerminatesOnlyTheAnsweringDevice(t *testing.T) {
 		return nil
 	}
 	phone, web, companion := ringingDevices()
-	eng.calls["CID"].peerDevices = []types.JID{phone, web, companion}
+	eng.calls["CID"].rungDevices = []types.JID{phone, web, companion}
 	eng.onAccept(&events.CallAccept{
 		BasicCallMeta: types.BasicCallMeta{CallID: "CID", From: companion},
 		Data:          &waBinary.Node{Tag: "accept"},
@@ -85,7 +85,7 @@ func TestHangupAfterAcceptTerminatesOnlyTheAnsweringDevice(t *testing.T) {
 func TestHangupWhileRingingSucceedsWhenSomeDeviceIsNotified(t *testing.T) {
 	eng, call := testEngineWithOutgoingCall()
 	phone, web, companion := ringingDevices()
-	eng.calls["CID"].peerDevices = []types.JID{phone, web, companion}
+	eng.calls["CID"].rungDevices = []types.JID{phone, web, companion}
 	var attempts int
 	eng.sendCallNode = func(_ context.Context, node waBinary.Node) error {
 		attempts++
@@ -106,7 +106,7 @@ func TestHangupWhileRingingSucceedsWhenSomeDeviceIsNotified(t *testing.T) {
 func TestHangupWhileRingingFailsWhenNoDeviceIsNotified(t *testing.T) {
 	eng, call := testEngineWithOutgoingCall()
 	phone, web, _ := ringingDevices()
-	eng.calls["CID"].peerDevices = []types.JID{phone, web}
+	eng.calls["CID"].rungDevices = []types.JID{phone, web}
 	eng.sendCallNode = func(context.Context, waBinary.Node) error {
 		return errors.New("network unavailable")
 	}

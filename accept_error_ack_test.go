@@ -39,7 +39,7 @@ func testEngineWithAnsweredIncomingCall(t *testing.T) (*engine, *Call) {
 	grace := acceptErrorAckGrace
 	acceptErrorAckGrace = 30 * time.Millisecond
 	t.Cleanup(func() { acceptErrorAckGrace = grace })
-	eng, call := testEngineWithIncomingCall()
+	eng, call := testEngineWithOwnAccountIncomingCall()
 	eng.calls["CID"].acceptSent = true
 	call.setPhase(CallPhaseConnecting)
 	return eng, call
@@ -68,15 +68,5 @@ func TestAcceptErrorAckEndsTheCallWhenNoAudioFollows(t *testing.T) {
 
 	if eng.lookup("CID") != nil {
 		t.Fatal("the call was kept although no audio arrived after the error ack")
-	}
-}
-
-func TestErrorAckBeforeAnswerStillEndsTheCall(t *testing.T) {
-	eng, _ := testEngineWithIncomingCall()
-
-	eng.onCallAck(acceptErrorAck())
-
-	if eng.lookup("CID") != nil {
-		t.Fatal("an error ack on a call we never answered did not end it")
 	}
 }

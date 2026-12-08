@@ -31,7 +31,7 @@ func TestAcceptTellsThePeersOtherDevicesTheCallWasAcceptedElsewhere(t *testing.T
 	phone := types.JID{User: "222222222222222", Server: types.HiddenUserServer}
 	web := types.JID{User: "222222222222222", Server: types.HiddenUserServer, Device: 1}
 	answering := types.JID{User: "222222222222222", Server: types.HiddenUserServer, Device: 21}
-	eng.calls["CID"].peerDevices = []types.JID{phone, web, answering}
+	eng.calls["CID"].rungDevices = []types.JID{phone, web, answering}
 	accept := &events.CallAccept{
 		BasicCallMeta: types.BasicCallMeta{CallID: "CID", From: answering},
 		Data:          &waBinary.Node{Tag: "accept"},
@@ -81,7 +81,7 @@ func TestAcceptMatchesTheAnsweringDeviceWhateverItsAgent(t *testing.T) {
 	}
 	phone := types.JID{User: "222222222222222", Server: types.HiddenUserServer}
 	answering := types.JID{User: "222222222222222", Server: types.HiddenUserServer, Device: 21}
-	eng.calls["CID"].peerDevices = []types.JID{phone, answering}
+	eng.calls["CID"].rungDevices = []types.JID{phone, answering}
 	answeringWithAgent := answering
 	answeringWithAgent.RawAgent = 1
 

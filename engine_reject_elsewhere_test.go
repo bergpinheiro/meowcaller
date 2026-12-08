@@ -38,7 +38,7 @@ func TestPeerRejectTellsThePeersOtherDevicesTheCallWasRejectedElsewhere(t *testi
 		return nil
 	}
 	phone, web, companion := ringingDevices()
-	eng.calls["CID"].peerDevices = []types.JID{phone, web, companion}
+	eng.calls["CID"].rungDevices = []types.JID{phone, web, companion}
 	var reason string
 	call.OnEnd(func(r string) { reason = r })
 
@@ -67,7 +67,7 @@ func TestBusyRejectDoesNotDismissThePeersOtherDevices(t *testing.T) {
 			return nil
 		}
 		phone, web, companion := ringingDevices()
-		eng.calls["CID"].peerDevices = []types.JID{phone, web, companion}
+		eng.calls["CID"].rungDevices = []types.JID{phone, web, companion}
 
 		eng.onReject(peerReject(companion, busy))
 
@@ -85,7 +85,7 @@ func TestPeerRejectAfterAcceptDismissesNothing(t *testing.T) {
 		return nil
 	}
 	phone, web, companion := ringingDevices()
-	eng.calls["CID"].peerDevices = []types.JID{phone, web, companion}
+	eng.calls["CID"].rungDevices = []types.JID{phone, web, companion}
 	eng.onAccept(&events.CallAccept{
 		BasicCallMeta: types.BasicCallMeta{CallID: "CID", From: companion},
 		Data:          &waBinary.Node{Tag: "accept"},
@@ -107,7 +107,7 @@ func TestPeerRejectWithoutDataStillDismissesThePeersOtherDevices(t *testing.T) {
 		return nil
 	}
 	phone, web, companion := ringingDevices()
-	eng.calls["CID"].peerDevices = []types.JID{phone, web, companion}
+	eng.calls["CID"].rungDevices = []types.JID{phone, web, companion}
 
 	eng.onReject(&events.CallReject{BasicCallMeta: types.BasicCallMeta{CallID: "CID", From: companion}})
 
@@ -124,7 +124,7 @@ func TestPeerRejectMatchesTheRejectingDeviceWhateverItsAgent(t *testing.T) {
 		return nil
 	}
 	phone, web, companion := ringingDevices()
-	eng.calls["CID"].peerDevices = []types.JID{phone, web, companion}
+	eng.calls["CID"].rungDevices = []types.JID{phone, web, companion}
 	rejecting := companion
 	rejecting.RawAgent = 1
 
@@ -144,7 +144,7 @@ func TestPeerRejectOnGroupCallDismissesNothing(t *testing.T) {
 		return nil
 	}
 	phone, web, companion := ringingDevices()
-	eng.calls["CID"].peerDevices = []types.JID{phone, web, companion}
+	eng.calls["CID"].rungDevices = []types.JID{phone, web, companion}
 	eng.calls["CID"].group = true
 
 	eng.onReject(peerReject(companion, ""))
@@ -163,7 +163,7 @@ func TestHangupOnGroupCallGoesToTheCallScope(t *testing.T) {
 	}
 	phone, web, companion := ringingDevices()
 	callScope := types.NewJID("CID", "call")
-	eng.calls["CID"].peerDevices = []types.JID{phone, web, companion}
+	eng.calls["CID"].rungDevices = []types.JID{phone, web, companion}
 	eng.calls["CID"].group = true
 	eng.calls["CID"].from = callScope
 
@@ -177,7 +177,7 @@ func TestHangupOnGroupCallGoesToTheCallScope(t *testing.T) {
 }
 
 func TestRejectAddressesTheDeviceTheOfferCameFrom(t *testing.T) {
-	eng, call := testEngineWithIncomingCall()
+	eng, call := testEngineWithOwnAccountIncomingCall()
 	offerDevice := types.JID{User: "222222222222222", Server: types.HiddenUserServer, Device: 85}
 	callCreator := types.JID{User: "222222222222222", Server: types.HiddenUserServer, Device: 7}
 	eng.calls["CID"].from = offerDevice
@@ -209,7 +209,7 @@ func TestRejectAddressesTheDeviceTheOfferCameFrom(t *testing.T) {
 }
 
 func TestRejectOfAnEndedCallSendsNothing(t *testing.T) {
-	eng, call := testEngineWithIncomingCall()
+	eng, call := testEngineWithOwnAccountIncomingCall()
 	var sent []waBinary.Node
 	eng.sendCallNode = func(_ context.Context, node waBinary.Node) error {
 		sent = append(sent, node)

@@ -3,8 +3,6 @@ package meowcaller
 import (
 	"errors"
 	"sync"
-
-	"github.com/purpshell/meowcaller/relay"
 )
 
 // relayFanout runs one logical media channel across every usable relay in the
@@ -19,7 +17,8 @@ import (
 // outcome irrelevant. WhatsApp Web callers never migrate, which is why
 // single-relay binding appeared to work when tested from web.
 type relayFanout struct {
-	chans  []*relay.RelayMediaChannel
+	chans  []relayChannel
+	eps    []*relayEndpoint
 	allocs [][]byte
 	names  []string
 
@@ -41,12 +40,13 @@ var errFanoutClosed = errors.New("meowcaller: relay fanout closed")
 
 // newRelayFanout takes ownership of the channels and their matching per-relay
 // allocate payloads, and starts one reader per channel.
-func newRelayFanout(chans []*relay.RelayMediaChannel, allocs [][]byte, names []string) *relayFanout {
+func newRelayFanout(chans []relayChannel, allocs [][]byte, names []string, eps []*relayEndpoint) *relayFanout {
 	// Source of truth: https://github.com/JotaDev66/WaCalls/blob/edeb31f0427aba896639db503153b777a405eccf/internal/voip/transport/sctprelay.go#L105-L127
 	f := &relayFanout{
 		chans:   chans,
 		allocs:  allocs,
 		names:   names,
+		eps:     eps,
 		packets: make(chan []byte, fanoutBacklog),
 		done:    make(chan struct{}),
 		live:    len(chans),
@@ -57,7 +57,7 @@ func newRelayFanout(chans []*relay.RelayMediaChannel, allocs [][]byte, names []s
 	return f
 }
 
-func (f *relayFanout) readLoop(ch *relay.RelayMediaChannel) {
+func (f *relayFanout) readLoop(ch relayChannel) {
 	buf := make([]byte, 2048)
 	for {
 		n, err := ch.Recv(buf)
@@ -232,4 +232,62 @@ func (r *rtpReplayFilter) Duplicate(ssrc uint32, seq uint16) bool {
 	ring.seen[word] |= 1 << bit
 	ring.seq[slot] = seq
 	return false
+}
+
+// BufferedAmount is the largest send backlog among the relay channels.
+func (f *relayFanout) BufferedAmount() uint64 {
+	f.mu.Lock()
+	chans := f.chans
+	f.mu.Unlock()
+	var most uint64
+	for _, ch := range chans {
+		if n := ch.BufferedAmount(); n > most {
+			most = n
+		}
+	}
+	return most
+}
+
+// Endpoint is the relay endpoint the primary channel is connected to.
+func (f *relayFanout) Endpoint() *relayEndpoint {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.eps) == 0 {
+		return nil
+	}
+	return f.eps[0]
+}
+
+// swap replaces the primary channel with one connected to endpoint and closes the
+// one it retires. It fails, leaving the replacement to the caller, once the fanout
+// has been closed.
+func (f *relayFanout) swap(ch relayChannel, endpoint *relayEndpoint) error {
+	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/5d8f97fe2d73f96d2e042769b432be56b6dc747b/src/voip/transport/native.rs#L850-L864
+	f.mu.Lock()
+	if f.closed || len(f.chans) == 0 {
+		f.mu.Unlock()
+		return errFanoutClosed
+	}
+	retired := f.chans[0]
+	chans := append([]relayChannel(nil), f.chans...)
+	chans[0] = ch
+	f.chans = chans
+	eps := append([]*relayEndpoint(nil), f.eps...)
+	if len(eps) == 0 {
+		eps = []*relayEndpoint{endpoint}
+	} else {
+		eps[0] = endpoint
+	}
+	f.eps = eps
+	allocs := append([][]byte(nil), f.allocs...)
+	if len(allocs) > 0 {
+		allocs[0] = nil
+	}
+	f.allocs = allocs
+	// Counted before the retired reader exits, so its exit is not the last relay dying.
+	f.live++
+	f.mu.Unlock()
+	go f.readLoop(ch)
+	_ = retired.Close()
+	return nil
 }

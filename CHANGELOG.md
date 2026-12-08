@@ -15,7 +15,10 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
   when none is left, until the server ends the call. Devices are matched by
   user, server and device, whatever the agent; a reject from a device the
   offer did not ring, or after the accept, counts for nothing.
-  Unit-tested; not yet run against a live call.
+  Unit-tested, `enc` on its own included; not yet run against a live call.
+- Each reason a per-device reject leaves the call ringing has its own debug
+  line (no rung devices left, a device not rung, devices still ringing, with
+  the counts); the end logs the reject reason.
 
 ### merge/upstream-main — `implemented`
 

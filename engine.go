@@ -1293,12 +1293,11 @@ func (e *engine) onReject(ev *events.CallReject) {
 		e.c.log.Debug().Str("call_id", ev.CallID).Msg("reject on an inbound call; waiting for the caller's terminate")
 		return
 	case reason == rejectReasonBusy || reason == rejectReasonEnc:
-		if !e.markDeviceBusy(ev.CallID, ev.From) {
-			e.c.log.Debug().Str("call_id", ev.CallID).Msg("per-device reject; other callee devices keep ringing")
-			return
+		if e.markDeviceBusy(ev.CallID, ev.From) {
+			e.c.log.Info().Str("call_id", ev.CallID).Str("reason", reason).
+				Msg("every rung callee device rejected as busy or enc; ending the call")
+			e.finishCall(ev.CallID, "busy")
 		}
-		e.c.log.Info().Str("call_id", ev.CallID).Msg("every rung callee device rejected as busy; ending the call")
-		e.finishCall(ev.CallID, "busy")
 		return
 	}
 	e.dismissOtherCalleeDevices(ev.CallID, ev.From, terminateReasonRejectedElsewhere)
@@ -1360,18 +1359,32 @@ func (e *engine) markDeviceBusy(callID string, device types.JID) bool {
 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/694e8185d12493f7f3d5f09082e647da8b0f91ec/src/voip/direct_ingress.rs#L506-L520
 	// Deviation: the reference keeps ringing after every rung device is busy, until the server ends the call.
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	m := e.calls[callID]
-	if m == nil || m.group || m.direction != CallDirectionOutgoing || !containsDevice(m.rungDevices, device) {
+	if m == nil || m.group || m.direction != CallDirectionOutgoing || len(m.rungDevices) == 0 {
+		e.mu.Unlock()
+		e.c.log.Debug().Str("call_id", callID).Msg("per-device reject with no rung devices left to ring; nothing to count")
+		return false
+	}
+	if !containsDevice(m.rungDevices, device) {
+		e.mu.Unlock()
+		e.c.log.Debug().Str("call_id", callID).Str("from", device.String()).
+			Msg("per-device reject from a device the offer did not ring; not counted")
 		return false
 	}
 	if !containsDevice(m.busyDevices, device) {
 		m.busyDevices = append(m.busyDevices, device)
 	}
+	rung, busy := len(m.rungDevices), 0
 	for _, dev := range m.rungDevices {
-		if !containsDevice(m.busyDevices, dev) {
-			return false
+		if containsDevice(m.busyDevices, dev) {
+			busy++
 		}
+	}
+	e.mu.Unlock()
+	if busy < rung {
+		e.c.log.Debug().Str("call_id", callID).Int("busy_devices", busy).Int("rung_devices", rung).
+			Msg("per-device reject; other callee devices keep ringing")
+		return false
 	}
 	return true
 }

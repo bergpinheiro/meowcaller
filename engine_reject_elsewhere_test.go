@@ -107,6 +107,24 @@ func TestBusyRejectFromEveryRungDeviceEndsTheCallAsBusy(t *testing.T) {
 	}
 }
 
+func TestEncRejectFromEveryRungDeviceEndsTheCallAsBusy(t *testing.T) {
+	eng, call := testEngineWithOutgoingCall()
+	phone, web, _ := ringingDevices()
+	eng.calls["CID"].rungDevices = []types.JID{phone, web}
+	var reason string
+	call.OnEnd(func(r string) { reason = r })
+
+	eng.onReject(peerReject(web, "enc"))
+	if call.State() == CallPhaseEnded {
+		t.Fatalf("call ended while %s still rang", phone)
+	}
+	eng.onReject(peerReject(phone, "enc"))
+
+	if call.State() != CallPhaseEnded || reason != "busy" {
+		t.Fatalf("after every rung device sent enc: phase = %d, reason = %q, want Ended/busy", call.State(), reason)
+	}
+}
+
 func TestBusyRejectFromADeviceNotRungKeepsTheCall(t *testing.T) {
 	eng, call := testEngineWithOutgoingCall()
 	phone, web, _ := ringingDevices()

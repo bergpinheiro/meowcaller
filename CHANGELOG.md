@@ -18,7 +18,8 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
   otherwise are superseded.
 - Upstream's error-ack rule (only an error ack on our `<offer>`, or one with no
   type, ends a call) runs after our answered-inbound guard, which still keeps
-  an answered call for 6 s while the peer's audio flows.
+  an answered call for 6 s while the peer's audio flows, whatever the ack's
+  type (unit-tested with no type).
 - Both stale-offer checks run: upstream's (`e` on the `<call>` wrapper, 30 s)
   and ours (`e` on the `<offer>`, 90 s).
 - `Answer` still sends one `<accept>`, `Hangup` while ringing still

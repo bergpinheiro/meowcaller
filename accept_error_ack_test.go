@@ -70,3 +70,20 @@ func TestAcceptErrorAckEndsTheCallWhenNoAudioFollows(t *testing.T) {
 		t.Fatal("the call was kept although no audio arrived after the error ack")
 	}
 }
+
+func TestTypelessErrorAckKeepsTheAnsweredCallWhileAudioFlows(t *testing.T) {
+	eng, call := testEngineWithAnsweredIncomingCall(t)
+	ack := acceptErrorAck()
+	delete(ack.Attrs, "type")
+
+	eng.onCallAck(ack)
+	if eng.lookup("CID") == nil {
+		t.Fatal("an error ack with no type after our accept ended the answered call at once")
+	}
+	call.lastInboundAudio.Store(time.Now().Add(time.Millisecond).UnixNano())
+	time.Sleep(4 * acceptErrorAckGrace)
+
+	if eng.lookup("CID") == nil {
+		t.Fatal("the call was ended although the peer's audio kept arriving")
+	}
+}

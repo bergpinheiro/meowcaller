@@ -28,8 +28,8 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
   `dialRelay` (so `WithMediaPacketConn` applies to every relay). It gains
   `BufferedAmount`, `Endpoint` and `swap`, used by upstream's video congestion
   control and group relay migration; `swap` replaces the primary relay only.
-  The group relay migration has not run against a live relay, here or
-  upstream.
+  Unit-tested with fake channels; the group relay migration has not run
+  against a live relay, here or upstream.
 
 ### mlow/cc-tables — `KAT-verified`
 

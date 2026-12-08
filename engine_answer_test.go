@@ -2,6 +2,7 @@ package meowcaller
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	waBinary "go.mau.fi/whatsmeow/binary"
@@ -108,5 +109,31 @@ func TestAnswerAcceptsOnceWhateverTheCallerSends(t *testing.T) {
 	}
 	if len(muteStates) != 2 || muteStates[0] || !muteStates[1] {
 		t.Fatalf("mute states = %v, want [false true]", muteStates)
+	}
+}
+
+func TestRetriedAnswerSendsTheAcceptAfterAFailedSend(t *testing.T) {
+	eng, call, _, sent := testEngineAnsweringCall()
+	fail := true
+	eng.sendCallNode = func(_ context.Context, node waBinary.Node) error {
+		if fail {
+			return errors.New("websocket down")
+		}
+		*sent = append(*sent, node)
+		return nil
+	}
+
+	if err := eng.answer(call); err == nil {
+		t.Fatal("Answer reported success although the accept was not sent")
+	}
+	if call.State() != CallPhaseRinging {
+		t.Fatalf("phase after the failed Answer = %d, want Ringing", call.State())
+	}
+	fail = false
+	if err := eng.answer(call); err != nil {
+		t.Fatalf("retried Answer: %v", err)
+	}
+	if acceptsIn(*sent) != 1 {
+		t.Fatalf("retried Answer sent %d accepts, want 1", acceptsIn(*sent))
 	}
 }

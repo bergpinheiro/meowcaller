@@ -32,6 +32,13 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
   Unit-tested with fake channels; the group relay migration has not run
   against a live relay, here or upstream.
 
+### merge/upstream-main follow-ups — `implemented`
+
+- A retried `Answer` after the accept failed to send sends it again. The
+  one-accept guard was set before sending and stayed set on failure, so the
+  retry returned nil without an accept and moved the call to Connecting.
+  Unit-tested (fails before the fix).
+
 ### mlow/cc-tables — `KAT-verified`
 
 - Synchronize lazy table initialization for concurrent cold encoder starts.

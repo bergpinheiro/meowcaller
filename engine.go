@@ -839,6 +839,9 @@ func (e *engine) sendAccept(callID string) error {
 	})
 	accept.Attrs["id"] = e.nextCallNodeID()
 	if err := e.transmitCallNode(context.Background(), accept); err != nil {
+		e.mu.Lock()
+		m.acceptSent = false
+		e.mu.Unlock()
 		return fmt.Errorf("meowcaller: send accept: %w", err)
 	}
 	e.c.log.Info().Str("call_id", callID).Bool("video", isVideo).Msg("accepted")

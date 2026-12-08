@@ -34,6 +34,12 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ### merge/upstream-main follow-ups — `implemented`
 
+- A 1:1 call that becomes a group call keeps its group allocation alive: the
+  keepalive picked the allocate to re-send from the call's mode when media
+  started, so after the upgrade it kept re-sending the old 1:1 allocate to
+  every relay, overwriting the group allocation on the primary. It now follows
+  the current mode, as upstream does. The choice is unit-tested; the media
+  loop passing the current mode is checked by reading only.
 - A send that races a relay swap goes to the replacement instead of failing,
   as upstream's `relayLink` did: on a one-relay fanout (a group call) the
   failed send ended outbound audio for the rest of the call. `Send` and

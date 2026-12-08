@@ -325,3 +325,31 @@ func TestVideoSenderWaitsForAnIDRAfterARelayReconnect(t *testing.T) {
 		t.Fatal("a delta went to the new relay before an IDR")
 	}
 }
+
+func TestRefreshRelayAllocationFollowsTheCurrentCallMode(t *testing.T) {
+	for _, group := range []bool{false, true} {
+		primary, secondary := newFakeRelayChannel(), newFakeRelayChannel()
+		f := newRelayFanout(
+			[]relayChannel{primary, secondary},
+			[][]byte{[]byte("alloc-primary"), []byte("alloc-secondary")},
+			[]string{"primary", "secondary"},
+			[]*relayEndpoint{{relayName: "primary"}, {relayName: "secondary"}},
+		)
+		state := newGroupRelayAllocateStateWithHBHFEC([]byte("alloc-group"), []byte("key"), [2]uint32{1, 2})
+
+		if err := refreshRelayAllocation(group, f, state); err != nil {
+			t.Fatalf("group=%v: %v", group, err)
+		}
+		primary.mu.Lock()
+		gotPrimary := append([][]byte(nil), primary.sent...)
+		primary.mu.Unlock()
+		if group {
+			if len(gotPrimary) != 1 || string(gotPrimary[0]) != "alloc-group" || secondary.sentCount() != 0 {
+				t.Fatalf("group call refreshed primary=%q secondary=%d, want the group allocation on the primary only", gotPrimary, secondary.sentCount())
+			}
+		} else if len(gotPrimary) != 1 || string(gotPrimary[0]) != "alloc-primary" || secondary.sentCount() != 1 {
+			t.Fatalf("1:1 call refreshed primary=%q secondary=%d, want each relay its own allocate", gotPrimary, secondary.sentCount())
+		}
+		f.Close()
+	}
+}

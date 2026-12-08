@@ -750,16 +750,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 				}
 			}
 			if !allocateSent {
-				if isGroup {
-					if err := allocateState.SendCurrent(func(packet []byte) error {
-						_, sendErr := ch.PrimarySend(packet)
-						return sendErr
-					}); err != nil {
-						return
-					}
-				} else if err := ch.ResendAllocates(); err != nil {
-					// Allocates embed per-relay tokens, so each relay must be
-					// refreshed with its own payload rather than a broadcast.
+				if err := refreshRelayAllocation(groupMode.Load(), ch, allocateState); err != nil {
 					return
 				}
 			}
@@ -1519,6 +1510,20 @@ func videoRtpDurationSamples(duration time.Duration) uint32 {
 // fed encoded H.264 (e.g. from the VideoBridge / WebCodecs), not raw frames.
 //
 // NOT VALIDATED: the video send media path is unproven.
+// refreshRelayAllocation re-sends the relay allocation on a keepalive tick. A group
+// call, including a 1:1 call that became one, keeps its current allocation on the
+// primary relay; a 1:1 call refreshes every relay with its own allocate, since an
+// allocate embeds that relay's token.
+func refreshRelayAllocation(group bool, ch *relayFanout, state *groupRelayAllocateState) error {
+	if group {
+		return state.SendCurrent(func(packet []byte) error {
+			_, err := ch.PrimarySend(packet)
+			return err
+		})
+	}
+	return ch.ResendAllocates()
+}
+
 // relayMediaSender is the write half shared by the single relay channel and the
 // fanout, so senders don't care whether one relay or all of them are behind it.
 type relayMediaSender interface {

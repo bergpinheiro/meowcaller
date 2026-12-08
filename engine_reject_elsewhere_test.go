@@ -77,6 +77,69 @@ func TestBusyRejectDoesNotDismissThePeersOtherDevices(t *testing.T) {
 	}
 }
 
+func TestBusyRejectFromEveryRungDeviceEndsTheCallAsBusy(t *testing.T) {
+	eng, call := testEngineWithOutgoingCall()
+	var sent []waBinary.Node
+	eng.sendCallNode = func(_ context.Context, node waBinary.Node) error {
+		sent = append(sent, node)
+		return nil
+	}
+	phone, web, companion := ringingDevices()
+	eng.calls["CID"].rungDevices = []types.JID{phone, web, companion}
+	var reason string
+	call.OnEnd(func(r string) { reason = r })
+
+	eng.onReject(peerReject(web, "enc"))
+	eng.onReject(peerReject(web, "busy"))
+	eng.onReject(peerReject(companion, "busy"))
+	if call.State() == CallPhaseEnded {
+		t.Fatalf("call ended while %s still rang", phone)
+	}
+	rejecting := phone
+	rejecting.RawAgent = 1
+	eng.onReject(peerReject(rejecting, "busy"))
+
+	if call.State() != CallPhaseEnded || reason != "busy" {
+		t.Fatalf("after every rung device was busy: phase = %d, reason = %q, want Ended/busy", call.State(), reason)
+	}
+	if len(sent) != 0 {
+		t.Fatalf("sent %d stanzas, want none: no rung device is left ringing", len(sent))
+	}
+}
+
+func TestBusyRejectFromADeviceNotRungKeepsTheCall(t *testing.T) {
+	eng, call := testEngineWithOutgoingCall()
+	phone, web, _ := ringingDevices()
+	eng.calls["CID"].rungDevices = []types.JID{phone}
+	phoneNumberJID := types.JID{User: phone.User, Server: types.DefaultUserServer}
+
+	eng.onReject(peerReject(web, "busy"))
+	eng.onReject(peerReject(phoneNumberJID, "busy"))
+
+	if call.State() == CallPhaseEnded {
+		t.Fatal("busy from devices the offer did not ring ended the call")
+	}
+}
+
+func TestBusyRejectAfterAcceptKeepsTheCall(t *testing.T) {
+	eng, call := testEngineWithOutgoingCall()
+	eng.sendCallNode = func(context.Context, waBinary.Node) error { return nil }
+	phone, web, companion := ringingDevices()
+	eng.calls["CID"].rungDevices = []types.JID{phone, web, companion}
+	eng.onAccept(&events.CallAccept{
+		BasicCallMeta: types.BasicCallMeta{CallID: "CID", From: phone},
+		Data:          &waBinary.Node{Tag: "accept"},
+	})
+
+	for _, dev := range []types.JID{phone, web, companion} {
+		eng.onReject(peerReject(dev, "busy"))
+	}
+
+	if call.State() == CallPhaseEnded {
+		t.Fatal("busy rejects after the accept ended the answered call")
+	}
+}
+
 func TestPeerRejectAfterAcceptDismissesNothing(t *testing.T) {
 	eng, _ := testEngineWithOutgoingCall()
 	var sent []waBinary.Node

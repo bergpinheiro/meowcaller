@@ -136,6 +136,8 @@ type engineCall struct {
 	// accept or decline takes them to dismiss the others, once; a hangup while
 	// the call still rings terminates every one of them.
 	rungDevices []types.JID
+	// busyDevices are the rung devices that rejected with busy or enc.
+	busyDevices []types.JID
 	// An outgoing call's peer has preaccepted, and our first RTP has gone out.
 	// The initial <mute_v2> waits for both.
 	peerPreaccepted bool
@@ -1258,7 +1260,8 @@ const (
 	rejectReasonEnc                  = "enc"
 )
 
-// onReject handles a <reject>. Only a decline of our outgoing 1:1 call ends it.
+// onReject handles a <reject>. Only a decline of our outgoing 1:1 call ends it,
+// or busy or enc from every device the offer rang.
 // A reject speaks for the device that sent it: busy or enc means that device
 // cannot take the call while the callee's other devices still ring, a group
 // participant's reject is that participant's, and on an inbound call it comes
@@ -1290,7 +1293,12 @@ func (e *engine) onReject(ev *events.CallReject) {
 		e.c.log.Debug().Str("call_id", ev.CallID).Msg("reject on an inbound call; waiting for the caller's terminate")
 		return
 	case reason == rejectReasonBusy || reason == rejectReasonEnc:
-		e.c.log.Debug().Str("call_id", ev.CallID).Msg("per-device reject; other callee devices keep ringing")
+		if !e.markDeviceBusy(ev.CallID, ev.From) {
+			e.c.log.Debug().Str("call_id", ev.CallID).Msg("per-device reject; other callee devices keep ringing")
+			return
+		}
+		e.c.log.Info().Str("call_id", ev.CallID).Msg("every rung callee device rejected as busy; ending the call")
+		e.finishCall(ev.CallID, "busy")
 		return
 	}
 	e.dismissOtherCalleeDevices(ev.CallID, ev.From, terminateReasonRejectedElsewhere)
@@ -1340,6 +1348,39 @@ func (e *engine) dismissOtherCalleeDevices(callID string, answerer types.JID, re
 func sharesUserWithAny(devices []types.JID, jid types.JID) bool {
 	for _, dev := range devices {
 		if dev.User == jid.User && dev.Server == jid.Server {
+			return true
+		}
+	}
+	return false
+}
+
+// markDeviceBusy records a busy or enc reject from a device an outgoing 1:1
+// offer rang, and reports whether every rung device has now sent one.
+func (e *engine) markDeviceBusy(callID string, device types.JID) bool {
+	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/694e8185d12493f7f3d5f09082e647da8b0f91ec/src/voip/direct_ingress.rs#L506-L520
+	// Deviation: the reference keeps ringing after every rung device is busy, until the server ends the call.
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	m := e.calls[callID]
+	if m == nil || m.group || m.direction != CallDirectionOutgoing || !containsDevice(m.rungDevices, device) {
+		return false
+	}
+	if !containsDevice(m.busyDevices, device) {
+		m.busyDevices = append(m.busyDevices, device)
+	}
+	for _, dev := range m.rungDevices {
+		if !containsDevice(m.busyDevices, dev) {
+			return false
+		}
+	}
+	return true
+}
+
+// containsDevice reports whether devices holds jid's device, whatever its agent.
+func containsDevice(devices []types.JID, jid types.JID) bool {
+	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/694e8185d12493f7f3d5f09082e647da8b0f91ec/src/voip/direct_ingress.rs#L626-L628
+	for _, dev := range devices {
+		if dev.User == jid.User && dev.Server == jid.Server && dev.Device == jid.Device {
 			return true
 		}
 	}

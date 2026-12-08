@@ -7,6 +7,16 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ## [Unreleased]
 
+### engine/reject — `implemented`
+
+- An outgoing 1:1 call now ends with reason `busy` once every device the
+  offer rang has rejected with `busy` or `enc`. One such device still leaves
+  the others ringing, as upstream has it; the reference keeps ringing even
+  when none is left, until the server ends the call. Devices are matched by
+  user, server and device, whatever the agent; a reject from a device the
+  offer did not ring, or after the accept, counts for nothing.
+  Unit-tested; not yet run against a live call.
+
 ### merge/upstream-main — `implemented`
 
 - Merged purpshell/meowcaller `main` at `59cb690` (2026-12-08). The library

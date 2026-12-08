@@ -1389,11 +1389,13 @@ func (e *engine) onCallAck(ack *waBinary.Node) {
 		// Source of truth: https://github.com/sanjuniperodee/meowcaller/blob/b3c338029b5b41f27825bb0799dfc955b8d7e850/engine.go#L1050-L1062
 		// An account in coexistence with the Cloud API acks our <accept> with error 500,
 		// yet the caller receives it; keep the answered call while the peer's audio flows.
-		if m := e.lookup(callID); m != nil && !m.group && m.direction == CallDirectionIncoming && e.acceptGoneOut(m) {
-			e.c.log.Warn().Str("call_id", callID).Str("error_code", errCode).Str("ack_type", ack.AttrGetter().OptionalString("type")).
-				Msg("server error ack after our accept; keeping the answered call while audio flows")
-			go e.guardAcceptErrorAck(callID, m, errCode, time.Now())
-			return
+		if t := ack.AttrGetter().OptionalString("type"); t == "" || t == "accept" {
+			if m := e.lookup(callID); m != nil && !m.group && m.direction == CallDirectionIncoming && e.acceptGoneOut(m) {
+				e.c.log.Warn().Str("call_id", callID).Str("error_code", errCode).Str("ack_type", t).
+					Msg("server error ack after our accept; keeping the answered call while audio flows")
+				go e.guardAcceptErrorAck(callID, m, errCode, time.Now())
+				return
+			}
 		}
 		if ackType := ack.AttrGetter().OptionalString("type"); ackType != "" && ackType != "offer" {
 			e.c.log.Warn().Str("call_id", callID).Str("error_code", errCode).Str("ack_type", ackType).

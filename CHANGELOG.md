@@ -34,6 +34,11 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ### merge/upstream-main follow-ups — `implemented`
 
+- The 6 s answered-inbound guard now handles only an error ack on our
+  `<accept>` or one with no type. An error ack on another call stanza
+  (`relaylatency`, `transport`, `mute_v2`) keeps the call, as upstream does;
+  the guard used to end such a call when no audio came within 6 s.
+  Unit-tested (fails before the fix).
 - A 1:1 call that becomes a group call keeps its group allocation alive: the
   keepalive picked the allocate to re-send from the call's mode when media
   started, so after the upgrade it kept re-sending the old 1:1 allocate to

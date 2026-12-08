@@ -87,3 +87,18 @@ func TestTypelessErrorAckKeepsTheAnsweredCallWhileAudioFlows(t *testing.T) {
 		t.Fatal("the call was ended although the peer's audio kept arriving")
 	}
 }
+
+func TestErrorAckOnAnotherCallStanzaKeepsTheAnsweredCallWithoutAudio(t *testing.T) {
+	for _, ackType := range []string{"relaylatency", "transport", "mute_v2"} {
+		eng, _ := testEngineWithAnsweredIncomingCall(t)
+		ack := acceptErrorAck()
+		ack.Attrs["type"] = ackType
+
+		eng.onCallAck(ack)
+		time.Sleep(4 * acceptErrorAckGrace)
+
+		if eng.lookup("CID") == nil {
+			t.Fatalf("an error ack on our <%s> ended the answered call; only the offer's ends it", ackType)
+		}
+	}
+}

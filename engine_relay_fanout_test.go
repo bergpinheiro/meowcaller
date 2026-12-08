@@ -1,6 +1,7 @@
 package meowcaller
 
 import (
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -130,14 +131,43 @@ func TestRelayFanoutSendRacingASwapReachesTheReplacement(t *testing.T) {
 	}
 }
 
+// countingRelayChannel counts every Send, including one made after it was closed.
+type countingRelayChannel struct {
+	*fakeRelayChannel
+	attempts atomic.Int32
+}
+
+func (c *countingRelayChannel) Send(packet []byte) (int, error) {
+	c.attempts.Add(1)
+	return c.fakeRelayChannel.Send(packet)
+}
+
 func TestRelayFanoutSendAfterCloseIsNotRetried(t *testing.T) {
-	ch := newFakeRelayChannel()
-	f := newRelayFanout([]relayChannel{ch}, [][]byte{nil}, []string{"old"}, []*relayEndpoint{{relayName: "old"}})
-	f.Close()
-	if _, err := f.Send([]byte("rtp")); err == nil {
-		t.Fatal("Send on a closed fanout succeeded")
-	}
-	if _, err := f.PrimarySend([]byte("rtp")); err == nil {
-		t.Fatal("PrimarySend on a closed fanout succeeded")
+	for _, primaryOnly := range []bool{false, true} {
+		old := newGatedRelayChannel()
+		replacement := &countingRelayChannel{fakeRelayChannel: newFakeRelayChannel()}
+		f := newRelayFanout([]relayChannel{old}, [][]byte{nil}, []string{"old"}, []*relayEndpoint{{relayName: "old"}})
+		result := make(chan error, 1)
+		go func() {
+			var err error
+			if primaryOnly {
+				_, err = f.PrimarySend([]byte("rtp"))
+			} else {
+				_, err = f.Send([]byte("rtp"))
+			}
+			result <- err
+		}()
+		<-old.entered
+		if err := f.swap(replacement, &relayEndpoint{relayName: "new"}); err != nil {
+			t.Fatalf("swap: %v", err)
+		}
+		f.Close()
+		close(old.gate)
+		if err := <-result; err == nil {
+			t.Fatalf("primaryOnly=%v: a send interrupted by Close succeeded", primaryOnly)
+		}
+		if n := replacement.attempts.Load(); n != 0 {
+			t.Fatalf("primaryOnly=%v: a send interrupted by Close was retried %d times", primaryOnly, n)
+		}
 	}
 }

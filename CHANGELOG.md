@@ -34,6 +34,10 @@ All notable changes to meowcaller, tracked per module. Format loosely follows
 
 ### merge/upstream-main follow-ups — `implemented`
 
+- The relay-swap retry test now covers a send that a `Close` interrupts
+  after a swap: it must fail without retrying on the closed replacement.
+  The old test closed the fanout before sending and passed without the
+  closed check; the new one fails without it.
 - `refreshRelayAllocation` moved above the `videoSender` doc comment, which
   it had split from its type.
 - Cleanup after the merge: `relayMediaSender` had no user left, and

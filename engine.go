@@ -841,6 +841,7 @@ func (e *engine) answer(c *Call) error {
 		return nil
 	}
 	c.setPhase(CallPhaseConnecting)
+	e.guardRelayArrival(c.id, m)
 	e.maybeStartMedia(c.id)
 	return nil
 }
@@ -1153,6 +1154,7 @@ func (e *engine) onAccept(ev *events.CallAccept) {
 	if m.call != nil {
 		m.call.markPeerAccepted()
 	}
+	e.guardRelayArrival(ev.CallID, m)
 	e.dismissOtherCalleeDevices(ev.CallID, ev.From, terminateReasonAcceptedElsewhere)
 	e.c.log.Info().
 		Str("call_id", ev.CallID).

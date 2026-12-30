@@ -53,6 +53,9 @@ type engine struct {
 	// staleOffers are call-ids whose <offer> the server replayed from the offline
 	// queue too late to ring (see offerQueuedTooLong).
 	staleOffers map[string]struct{}
+	// echoOfferedRelays: answer a 1:1 caller's relay probes with every relay of the offer,
+	// which the media fanout joins, instead of only the one relay a single link would join.
+	echoOfferedRelays bool
 }
 
 // staleOfferQueueTime is how long an offer may have waited in the server's
@@ -1044,7 +1047,9 @@ func (e *engine) onRelayLatency(ev *events.CallRelayLatency) {
 		}
 		probes = append(probes, probe)
 	}
-	if e.answerWithOwnRelay(ev) {
+	if e.echoOfferedRelays {
+		probes = e.offeredProbes(ev.CallID, probes)
+	} else if e.answerWithOwnRelay(ev) {
 		return
 	}
 	for _, p := range probes {

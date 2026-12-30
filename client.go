@@ -65,6 +65,7 @@ func NewClient(wa *whatsmeow.Client, opts ...Option) *Client {
 		},
 	}
 	c.eng = newEngine(c)
+	c.eng.echoOfferedRelays = true
 	c.eng.install()
 	return c
 }

@@ -241,7 +241,7 @@ func (e *engine) dialRelay(ctx context.Context, addr *net.UDPAddr) (*relay.Relay
 // relay with the call's relay credentials, sends the consent ping, and swaps the
 // link over. The caller then sends the allocate for the new relay. Video waits
 // for a fresh IDR, as the peers lost whatever was in flight to the old relay.
-func (e *engine) migrateGroupRelay(ctx context.Context, callID string, link *relayLink, target *relayEndpoint) error {
+func (e *engine) migrateGroupRelay(ctx context.Context, callID string, link *relayFanout, target *relayEndpoint) error {
 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/5d8f97fe2d73f96d2e042769b432be56b6dc747b/src/voip/transport/native.rs#L850-L864
 	addr := &net.UDPAddr{IP: net.ParseIP(target.addresses[0].ipv4), Port: int(target.addresses[0].port)}
 	e.c.log.Info().
@@ -326,11 +326,10 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 	if err != nil {
 		return err
 	}
-	relayCh, allocate, err := e.connectAndAllocate(ctx, rd, streamSsrcs, inbound)
+	ch, allocate, err := e.connectRelays(ctx, callID, call, rd, streamSsrcs, inbound)
 	if err != nil {
 		return err
 	}
-	ch := newRelayLink(relayCh, getMediaRelayEndpoint(rd, inbound))
 	release := closeRelayWhenDone(ctx, ch)
 	defer release()
 	relayNudge := make(chan struct{}, 1)
@@ -570,7 +569,8 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 							connectedRemoteParticipantPIDs(*update, audioReceivers.selfID),
 							relayTx,
 							func(packet []byte) error {
-								_, sendErr := ch.Send(packet)
+								// Group allocations stay on the primary relay.
+								_, sendErr := ch.PrimarySend(packet)
 								return sendErr
 							},
 						)
@@ -592,10 +592,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 				}
 			}
 			if !allocateSent {
-				if err := allocateState.SendCurrent(func(packet []byte) error {
-					_, sendErr := ch.Send(packet)
-					return sendErr
-				}); err != nil {
+				if err := ch.refreshAllocation(allocateState); err != nil {
 					return
 				}
 			}
@@ -770,7 +767,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 			return fmt.Errorf("generate group relay transaction ID: %w", err)
 		}
 		_, err = allocateState.ApplyWithSubscriptions(
-			getMediaRelayEndpoint(rd, inbound),
+			ch.Endpoint(),
 			update.Relay,
 			streamSsrcs,
 			appDataSelfSsrc,
@@ -861,6 +858,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 	}()
 
 	buf := make([]byte, 1500)
+	rtpDedup := newRtpReplayFilter()
 	var rtpIn, rtpSeen, unprotectFail, rtpInspect, vidIn, appDataIn, appDataUnprotectFail, videoUnprotectFail, videoFrameIn, videoSinkMissing, rtcpIn, rtcpAuthFail, groupForwardingInvalid uint64
 	lateAudio := newLateAudioFilter()
 	var lateAudioDropped uint64
@@ -977,6 +975,11 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 			rtpInspect++
 		}
 		if !vok {
+			continue
+		}
+		// With a relay fanout the same packet can arrive once per relay. A duplicate
+		// reaching the playout buffer reads as a zero timestamp delta and resets it.
+		if rtpDedup.Duplicate(vh.Ssrc, vh.SequenceNumber) {
 			continue
 		}
 		kind := classifyMediaPayload(vh)

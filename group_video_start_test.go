@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	waBinary "github.com/polymorfa/hypermeow/binary"
-	"github.com/polymorfa/hypermeow/types"
+	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/types"
 	"github.com/purpshell/meowcaller/signaling"
 )
 

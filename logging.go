@@ -3,7 +3,7 @@ package meowcaller
 import (
 	"net"
 
-	"github.com/polymorfa/hypermeow/types"
+	"go.mau.fi/whatsmeow/types"
 	"github.com/purpshell/meowcaller/diag"
 	"github.com/rs/zerolog"
 )

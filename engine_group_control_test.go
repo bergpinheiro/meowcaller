@@ -2,13 +2,13 @@ package meowcaller
 
 import (
 	"context"
-	"github.com/polymorfa/hypermeow"
-	"github.com/polymorfa/hypermeow/store"
-	waLog "github.com/polymorfa/hypermeow/util/log"
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/store"
+	waLog "go.mau.fi/whatsmeow/util/log"
 	"testing"
 
-	waBinary "github.com/polymorfa/hypermeow/binary"
-	"github.com/polymorfa/hypermeow/types"
+	waBinary "go.mau.fi/whatsmeow/binary"
+	"go.mau.fi/whatsmeow/types"
 	"github.com/purpshell/meowcaller/signaling"
 	"github.com/rs/zerolog"
 )

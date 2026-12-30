@@ -3,7 +3,7 @@ package meowcaller
 import (
 	"bytes"
 
-	"github.com/polymorfa/hypermeow/types"
+	"go.mau.fi/whatsmeow/types"
 	"github.com/purpshell/meowcaller/signaling"
 )
 

@@ -3,7 +3,7 @@ package meowcaller
 import (
 	"context"
 	"errors"
-	waBinary "github.com/polymorfa/hypermeow/binary"
+	waBinary "go.mau.fi/whatsmeow/binary"
 	"testing"
 	"time"
 )

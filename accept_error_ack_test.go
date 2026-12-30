@@ -60,6 +60,26 @@ func TestAcceptErrorAckKeepsTheAnsweredCallWhileAudioFlows(t *testing.T) {
 	}
 }
 
+// The error ack can arrive before the send of the accept returns.
+func TestAcceptErrorAckDuringTheAcceptSendKeepsTheCallWhileAudioFlows(t *testing.T) {
+	eng, call := testEngineWithAnsweredIncomingCall(t)
+	eng.calls["CID"].acceptSent = false
+	eng.calls["CID"].acceptInFlight = true
+	ack := acceptErrorAck()
+	delete(ack.Attrs, "type")
+
+	eng.onCallAck(ack)
+	if eng.lookup("CID") == nil {
+		t.Fatal("an error ack during our accept ended the answered call at once")
+	}
+	call.lastInboundAudio.Store(time.Now().Add(time.Millisecond).UnixNano())
+	time.Sleep(4 * acceptErrorAckGrace)
+
+	if eng.lookup("CID") == nil {
+		t.Fatal("the call was ended although the peer's audio kept arriving")
+	}
+}
+
 func TestAcceptErrorAckEndsTheCallWhenNoAudioFollows(t *testing.T) {
 	eng, _ := testEngineWithAnsweredIncomingCall(t)
 

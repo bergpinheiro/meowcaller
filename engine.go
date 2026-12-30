@@ -900,12 +900,13 @@ func (e *engine) sendAccept(callID string) (bool, error) {
 // frames, several per second) continuously, so a few seconds is ample.
 var acceptErrorAckGrace = 6 * time.Second
 
-// acceptGoneOut reports whether the inbound call was answered and its <accept> sent.
+// acceptGoneOut reports whether the inbound call was answered and its <accept> sent, or
+// being sent: an error ack can beat the return of the send.
 func (e *engine) acceptGoneOut(m *engineCall) bool {
 	// Source of truth: https://github.com/sanjuniperodee/meowcaller/blob/b3c338029b5b41f27825bb0799dfc955b8d7e850/engine.go#L700-L704
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return m.acceptSent && m.call != nil && m.call.State() != CallPhaseRinging
+	return (m.acceptSent || m.acceptInFlight) && m.call != nil && m.call.State() != CallPhaseRinging
 }
 
 // guardAcceptErrorAck ends a call kept after an error ack on its <accept> when no

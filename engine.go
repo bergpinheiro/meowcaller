@@ -890,11 +890,14 @@ func (e *engine) sendAccept(callID string) (bool, error) {
 
 // reject declines an inbound call.
 func (e *engine) reject(c *Call) error {
-	m := e.lookup(c.id)
-	to, creator := c.peer, c.peer
-	if m != nil {
-		to, creator = m.from, m.creator
+	e.mu.Lock()
+	m := e.calls[c.id]
+	if m == nil {
+		e.mu.Unlock()
+		return fmt.Errorf("%w %s", ErrUnknownCall, c.id)
 	}
+	to, creator := m.from, m.creator
+	e.mu.Unlock()
 	rej := signaling.BuildReject(c.id, to, creator)
 	rej.Attrs["id"] = e.nextCallNodeID()
 	e.finishCall(c.id, "rejected")

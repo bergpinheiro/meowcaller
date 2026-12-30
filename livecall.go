@@ -295,7 +295,7 @@ func (c *Call) IsReceivingVideo() bool {
 // if the call is not in a ringing state.
 func (c *Call) Answer() error { return c.eng.answer(c) }
 
-// Reject declines an inbound call.
+// Reject declines an inbound call. It returns ErrUnknownCall when the call has already ended.
 func (c *Call) Reject() error { return c.eng.reject(c) }
 
 // Hangup ends the call (either direction) and tears down media.

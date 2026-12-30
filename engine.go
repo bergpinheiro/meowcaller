@@ -176,6 +176,8 @@ type engineCall struct {
 	// rungDevices are the callee devices an outgoing 1:1 offer rang. The first
 	// accept or decline takes them to dismiss the others, once.
 	rungDevices []types.JID
+	// busyDevices are the rung devices that rejected with busy or enc.
+	busyDevices []types.JID
 	// An outgoing call's peer has preaccepted, and our first RTP has gone out.
 	// The initial <mute_v2> waits for both.
 	peerPreaccepted bool
@@ -909,18 +911,8 @@ func (e *engine) reject(c *Call) error {
 
 // hangup ends a call (either direction) and tears down its media.
 func (e *engine) hangup(c *Call) error {
-	m := e.lookup(c.id)
-	to, creator := c.peer, c.peer
-	if m != nil {
-		to, creator = m.from, m.creator
-	}
-	term := signaling.BuildTerminate(&signaling.TerminateParams{CallID: c.id, To: to, CallCreator: creator})
-	term.Attrs["id"] = e.nextCallNodeID()
-	e.finishCall(c.id, "hangup")
-	if err := e.transmitCallNode(context.Background(), term); err != nil {
-		return fmt.Errorf("send terminate: %w", err)
-	}
-	return nil
+	targets, creator := e.terminateTargets(c)
+	return e.hangupDevices(c.id, targets, creator)
 }
 
 // sendMuteState announces this side's microphone state to the peer with
@@ -1252,6 +1244,12 @@ func (e *engine) onReject(ev *events.CallReject) {
 		e.c.log.Debug().Str("call_id", ev.CallID).Msg("reject on an inbound call; waiting for the caller's terminate")
 		return
 	case reason == rejectReasonBusy || reason == rejectReasonEnc:
+		if e.markDeviceBusy(ev.CallID, ev.From) {
+			e.c.log.Info().Str("call_id", ev.CallID).Str("reason", reason).
+				Msg("every rung callee device rejected as busy or enc; ending the call")
+			e.finishCall(ev.CallID, "busy")
+			return
+		}
 		e.c.log.Debug().Str("call_id", ev.CallID).Msg("per-device reject; other callee devices keep ringing")
 		return
 	}

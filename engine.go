@@ -1335,6 +1335,9 @@ func (e *engine) onCallAck(ack *waBinary.Node) {
 		if en := findChild(ack, "error"); en != nil {
 			callID = en.AttrGetter().String("call-id")
 		}
+		if e.keepAnsweredCall(callID, errCode, ack.AttrGetter().OptionalString("type")) {
+			return
+		}
 		if ackType := ack.AttrGetter().OptionalString("type"); ackType != "" && ackType != "offer" {
 			e.c.log.Warn().Str("call_id", callID).Str("error_code", errCode).Str("ack_type", ackType).
 				Msg("server error ack on a call stanza; keeping the call")

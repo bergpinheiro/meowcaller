@@ -674,6 +674,11 @@ func (e *engine) onOffer(ev *events.CallOffer) {
 		return
 	}
 
+	if elapsed, tooLong := offerElapsedTooLong(oag); tooLong {
+		e.c.log.Warn().Str("call_id", ev.CallID).Int("elapsed_s", elapsed).Msg("ignoring stale offer replayed from the offline queue")
+		return
+	}
+
 	callKey, err := decryptInboundCallKey(context.Background(), e.c.wa, ev)
 	if err != nil {
 		e.c.log.Warn().Err(err).Str("call_id", ev.CallID).Msg("decrypt callKey failed")

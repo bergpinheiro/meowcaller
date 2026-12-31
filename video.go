@@ -32,6 +32,33 @@ type VideoOrientationSink interface {
 	SetOrientation(orientation int)
 }
 
+// VideoFrame is one H.264 access unit from the peer with what a player or recorder needs to place
+// it in time and show it upright.
+type VideoFrame struct {
+	// AccessUnit is the frame in Annex-B. The receiver may keep it.
+	AccessUnit []byte
+	// Timestamp is the frame's RTP timestamp, on a 90 kHz clock with an arbitrary start.
+	Timestamp uint32
+	// Orientation is the raw rotation value of the frame's RTP metadata, or -1 before the first
+	// one arrives. An Android phone's frame is upright after Orientation × 90° counterclockwise.
+	Orientation int
+	// Keyframe reports whether a decoder can start at this frame.
+	Keyframe bool
+}
+
+// VideoFrameSink is a VideoSink that takes each frame with its metadata: when the sink attached
+// with Call.ReceiveVideo implements it, WriteVideoFrame is called instead of WriteVideo.
+type VideoFrameSink interface {
+	WriteVideoFrame(frame VideoFrame) error
+}
+
+func writeVideoFrame(sink VideoSink, frame VideoFrame) error {
+	if frames, ok := sink.(VideoFrameSink); ok {
+		return frames.WriteVideoFrame(frame)
+	}
+	return sink.WriteVideo(frame.AccessUnit)
+}
+
 // VideoSinkFunc adapts a plain function to a VideoSink (Close is a no-op).
 type VideoSinkFunc func(accessUnit []byte)
 

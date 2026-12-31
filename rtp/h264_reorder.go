@@ -13,10 +13,17 @@ const (
 )
 
 type heldVideoPacket struct {
-	sequence uint16
-	marker   bool
-	payload  []byte
-	since    time.Time
+	sequence  uint16
+	timestamp uint32
+	marker    bool
+	payload   []byte
+	since     time.Time
+}
+
+// H264AccessUnit is one complete Annex-B access unit and the RTP timestamp its packets carried.
+type H264AccessUnit struct {
+	Data      []byte
+	Timestamp uint32
 }
 
 // H264ReorderingAssembler puts video RTP back in sequence order before an
@@ -34,43 +41,54 @@ type H264ReorderingAssembler struct {
 // Push consumes one RTP packet received at now. It returns the access units
 // completed by the packets it released, and whether the stream needs a keyframe.
 func (r *H264ReorderingAssembler) Push(now time.Time, sequence uint16, marker bool, payload []byte) ([][]byte, bool) {
+	units, recoveryNeeded := r.PushTimestamped(now, sequence, 0, marker, payload)
+	var frames [][]byte
+	for _, unit := range units {
+		frames = append(frames, unit.Data)
+	}
+	return frames, recoveryNeeded
+}
+
+// PushTimestamped is Push for a caller that needs each access unit's own RTP timestamp: a packet
+// can release units held from earlier ones.
+func (r *H264ReorderingAssembler) PushTimestamped(now time.Time, sequence uint16, timestamp uint32, marker bool, payload []byte) ([]H264AccessUnit, bool) {
 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/2c7c595c763a426706a5e75ca3bcbddfe723f0a8/wacore/src/voip/fec_receive.rs#L171-L229
 	var out releasedVideo
 	switch ahead := int16(sequence - r.expected); {
 	case !r.hasExpected || ahead == 0:
-		r.release(&out, sequence, marker, payload)
+		r.release(&out, sequence, timestamp, marker, payload)
 		r.drain(&out)
 	case ahead < 0 && ahead > -videoLateWindow:
 	case ahead < 0 || ahead >= videoRestartJump:
 		for _, held := range r.held {
-			r.release(&out, held.sequence, held.marker, held.payload)
+			r.release(&out, held.sequence, held.timestamp, held.marker, held.payload)
 		}
 		r.held = r.held[:0]
-		r.release(&out, sequence, marker, payload)
+		r.release(&out, sequence, timestamp, marker, payload)
 	default:
-		r.hold(now, sequence, marker, payload, ahead)
+		r.hold(now, sequence, timestamp, marker, payload, ahead)
 	}
 	r.expire(now, &out)
 	return out.frames, out.recoveryNeeded
 }
 
 type releasedVideo struct {
-	frames         [][]byte
+	frames         []H264AccessUnit
 	recoveryNeeded bool
 }
 
-func (r *H264ReorderingAssembler) release(out *releasedVideo, sequence uint16, marker bool, payload []byte) {
+func (r *H264ReorderingAssembler) release(out *releasedVideo, sequence uint16, timestamp uint32, marker bool, payload []byte) {
 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/2c7c595c763a426706a5e75ca3bcbddfe723f0a8/wacore/src/voip/fec_receive.rs#L171-L229
 	frame, complete, recoveryNeeded := r.assembler.Push(sequence, marker, payload)
 	if complete {
-		out.frames = append(out.frames, frame)
+		out.frames = append(out.frames, H264AccessUnit{Data: frame, Timestamp: timestamp})
 	}
 	out.recoveryNeeded = out.recoveryNeeded || recoveryNeeded
 	r.expected = sequence + 1
 	r.hasExpected = true
 }
 
-func (r *H264ReorderingAssembler) hold(now time.Time, sequence uint16, marker bool, payload []byte, ahead int16) {
+func (r *H264ReorderingAssembler) hold(now time.Time, sequence uint16, timestamp uint32, marker bool, payload []byte, ahead int16) {
 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/2c7c595c763a426706a5e75ca3bcbddfe723f0a8/wacore/src/voip/fec_receive.rs#L211-L228
 	at := len(r.held)
 	for i, held := range r.held {
@@ -86,10 +104,11 @@ func (r *H264ReorderingAssembler) hold(now time.Time, sequence uint16, marker bo
 	r.held = append(r.held, heldVideoPacket{})
 	copy(r.held[at+1:], r.held[at:])
 	r.held[at] = heldVideoPacket{
-		sequence: sequence,
-		marker:   marker,
-		payload:  append([]byte(nil), payload...),
-		since:    now,
+		sequence:  sequence,
+		timestamp: timestamp,
+		marker:    marker,
+		payload:   append([]byte(nil), payload...),
+		since:     now,
 	}
 }
 
@@ -98,7 +117,7 @@ func (r *H264ReorderingAssembler) drain(out *releasedVideo) {
 	for len(r.held) > 0 && r.held[0].sequence == r.expected {
 		held := r.held[0]
 		r.held = r.held[1:]
-		r.release(out, held.sequence, held.marker, held.payload)
+		r.release(out, held.sequence, held.timestamp, held.marker, held.payload)
 	}
 }
 
@@ -116,7 +135,7 @@ func (r *H264ReorderingAssembler) expire(now time.Time, out *releasedVideo) {
 		}
 		held := r.held[0]
 		r.held = r.held[1:]
-		r.release(out, held.sequence, held.marker, held.payload)
+		r.release(out, held.sequence, held.timestamp, held.marker, held.payload)
 		r.drain(out)
 	}
 }

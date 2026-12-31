@@ -104,3 +104,27 @@ func TestH264ReorderingAssemblerFollowsAStreamRestart(t *testing.T) {
 		t.Fatalf("delta after restart = %d frames recovery:%t", len(got), rec)
 	}
 }
+
+// Units released together after a gap keep the timestamp of their own packets.
+func TestH264ReorderingAssemblerKeepsEachUnitsTimestamp(t *testing.T) {
+	now := time.Unix(1000, 0)
+	var r H264ReorderingAssembler
+	if got, _ := r.PushTimestamped(now, 100, 9000, true, []byte{0x65, 0x01}); len(got) != 1 || got[0].Timestamp != 9000 {
+		t.Fatalf("in order = %+v, want one unit at 9000", got)
+	}
+	if got, _ := r.PushTimestamped(now, 103, 22500, true, []byte{0x41, 0x04}); len(got) != 0 {
+		t.Fatalf("behind the gap = %+v, want nothing yet", got)
+	}
+	if got, _ := r.PushTimestamped(now, 102, 18000, true, []byte{0x41, 0x03}); len(got) != 0 {
+		t.Fatalf("behind the gap = %+v, want nothing yet", got)
+	}
+	got, recovery := r.PushTimestamped(now, 101, 13500, true, []byte{0x41, 0x02})
+	if recovery || len(got) != 3 {
+		t.Fatalf("gap filled = %+v recovery:%t, want 3 units", got, recovery)
+	}
+	for i, want := range []uint32{13500, 18000, 22500} {
+		if got[i].Timestamp != want || got[i].Data[5] != byte(i+2) {
+			t.Fatalf("unit %d = %+v, want payload %d at %d", i, got[i], i+2, want)
+		}
+	}
+}

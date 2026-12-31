@@ -1085,21 +1085,24 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 				})
 			}
 			videoWirePacket++
-			frames, recoveryNeeded := videoState.assembler.Push(
+			units, recoveryNeeded := videoState.assembler.PushTimestamped(
 				time.Now(),
 				vh.SequenceNumber,
+				vh.Timestamp,
 				vh.Marker,
 				media.Payload,
 			)
-			for _, frame := range frames {
-				if rtp.AUHasIDR(frame) {
+			keyframe := make([]bool, len(units))
+			for i, unit := range units {
+				if keyframe[i] = rtp.AUHasIDR(unit.Data); keyframe[i] {
 					keyframes.arrived(vh.Ssrc)
 				}
 			}
 			if feedbackErr := keyframes.packet(vh.Ssrc, recoveryNeeded, callVideoSink(call) != nil, time.Now()); feedbackErr != nil {
 				log.Warn().Err(feedbackErr).Uint32("ssrc", vh.Ssrc).Msg("failed to request video keyframe")
 			}
-			for _, frame := range frames {
+			for i, unit := range units {
+				frame := unit.Data
 				if videoWireFrame < videoWireFrameLimit {
 					e.c.diag.Emit("video_wire", map[string]any{
 						"event": "access_unit", "direction": "in", "call_id": callID,
@@ -1123,7 +1126,10 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 					})
 				}
 				if sink := callVideoSink(call); sink != nil {
-					if err := sink.WriteVideo(frame); err != nil {
+					if err := writeVideoFrame(sink, VideoFrame{
+						AccessUnit: frame, Timestamp: unit.Timestamp,
+						Orientation: videoState.orientation, Keyframe: keyframe[i],
+					}); err != nil {
 						log.Warn().Err(err).Uint32("ssrc", vh.Ssrc).Int("bytes", len(frame)).Msg("failed to write WhatsApp video frame to sink")
 					} else {
 						if videoFrameIn == 0 {

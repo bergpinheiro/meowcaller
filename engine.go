@@ -1622,6 +1622,8 @@ func (e *engine) finishCallFor(callID, reason string, expected *Call) {
 	call.player = nil
 	sink := call.sink
 	call.sink = nil
+	videoSink := call.videoSink
+	call.videoSink = nil
 	call.mu.Unlock()
 	if player != nil {
 		player.Stop()
@@ -1629,6 +1631,11 @@ func (e *engine) finishCallFor(callID, reason string, expected *Call) {
 	if sink != nil {
 		if err := sink.Close(); err != nil {
 			e.c.log.Warn().Err(err).Str("call_id", callID).Msg("close call audio sink failed")
+		}
+	}
+	if videoSink != nil {
+		if err := videoSink.Close(); err != nil {
+			e.c.log.Warn().Err(err).Str("call_id", callID).Msg("close call video sink failed")
 		}
 	}
 	call.setPhase(CallPhaseEnded)

@@ -64,3 +64,24 @@ func TestPlainVideoSinkStillGetsAccessUnits(t *testing.T) {
 		t.Fatalf("error = %v, want the sink's", err)
 	}
 }
+
+type closingVideoSink struct{ closed int }
+
+func (s *closingVideoSink) WriteVideo([]byte) error { return nil }
+func (s *closingVideoSink) Close() error            { s.closed++; return errors.New("already logged") }
+
+func TestVideoSinkIsClosedOnceWhenTheCallEnds(t *testing.T) {
+	eng, call := testEngineWithOutgoingCall()
+	sink := &closingVideoSink{}
+	call.ReceiveVideo(sink)
+	closedAtEnd := -1
+	call.OnEnd(func(string) { closedAtEnd = sink.closed })
+	eng.finishCall(call.ID(), "hangup")
+	eng.finishCall(call.ID(), "hangup")
+	if call.videoSinkRef() != nil {
+		t.Fatal("the ended call still holds its video sink")
+	}
+	if sink.closed != 1 || closedAtEnd != 1 {
+		t.Fatalf("closed %d times, %d before OnEnd, want 1 and 1", sink.closed, closedAtEnd)
+	}
+}

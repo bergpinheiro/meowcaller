@@ -22,7 +22,8 @@ import (
 type VideoSink interface {
 	// WriteVideo consumes one Annex-B H.264 access unit from the peer.
 	WriteVideo(accessUnit []byte) error
-	// Close flushes and releases the sink. Safe to call more than once.
+	// Close flushes and releases the sink. Safe to call more than once. The call closes its
+	// sink when it ends, and a last frame may still arrive after that.
 	Close() error
 }
 

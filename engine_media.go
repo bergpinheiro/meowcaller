@@ -827,8 +827,14 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 					return
 				}
 				videoStats := txVideoPipe.SenderStats()
-				if videoStats.PacketsSent > 0 {
-					videoReports := videoReception.Reports(nowMs)
+				// A phone keeps its camera at a few kbit/s until reports about it arrive, so a
+				// 1:1 call that shows the peer's video reports on it with our camera off too.
+				watching := !groupMode.Load() && callVideoSink(call) != nil
+				var videoReports []*rtp.RtcpReceptionReport
+				if videoStats.PacketsSent > 0 || watching {
+					videoReports = videoReception.Reports(nowMs)
+				}
+				if videoStats.PacketsSent > 0 || len(videoReports) > 0 {
 					_, err = sendMediaSrtcpReceptionReports(
 						videoRtcp,
 						videoStats,

@@ -1504,6 +1504,8 @@ func (e *engine) onVideoStanza(v *waBinary.Node) {
 		}
 	case signaling.VideoStateDisabled, signaling.VideoStateStopped:
 		m.remoteVideo = false
+		// A phone withdraws its unanswered upgrade request this way.
+		m.peerVideoUpgrade = false
 	case signaling.VideoStateUpgradeAccept:
 		m.localVideo = true
 		m.videoGate = false

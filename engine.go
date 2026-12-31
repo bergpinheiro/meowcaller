@@ -191,6 +191,8 @@ type engineCall struct {
 	// carries a relay allocation, so a relay migration is not left for the next
 	// keepalive tick.
 	relayNudge chan struct{}
+	// keyframes asks for the peer's video keyframes, live while media runs.
+	keyframes *keyframeRequests
 }
 
 // newEngine creates the engine for a Client.

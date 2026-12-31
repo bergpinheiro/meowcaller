@@ -682,7 +682,6 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 	}()
 	videoReceiveStates := make(map[*participantAudioReceiver]*videoReceiveState)
 	appDataReceivers := make(map[*participantAudioReceiver]*appDataReceiver)
-	lastVideoPLI := make(map[uint32]time.Time)
 	var rosterGeneration uint64
 	hasRosterGeneration := false
 	var videoWirePacket, videoWireFrame uint64
@@ -711,6 +710,14 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 	if call != nil {
 		vsender.requestIDR = call.requestVideoKeyframe
 	}
+	keyframes := newKeyframeRequests(func(ssrc uint32) error {
+		packet, err := videoRtcp.pictureLossIndication(ssrc)
+		if err != nil {
+			return err
+		}
+		_, err = ch.Send(packet)
+		return err
+	})
 	txAppDataPipe, err := NewMediaPipeline(callKey, selfLID, peerLID, appDataSelfSsrc, FrameSamples, WithLogger(log))
 	if err != nil {
 		return err
@@ -732,6 +739,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 		vsender.active = m.localVideo
 		vsender.sendGated = m.videoGate
 		m.videoTx = vsender
+		m.keyframes = keyframes
 		m.appDataTx = appSender
 	}
 	e.mu.Unlock()
@@ -743,6 +751,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 		e.mu.Lock()
 		if m := e.mediaCallLocked(callID, call); m != nil {
 			m.videoTx = nil
+			m.keyframes = nil
 			m.appDataTx = nil
 		}
 		e.mu.Unlock()
@@ -883,7 +892,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 					continue
 				}
 				state.assembler = rtp.H264ReorderingAssembler{}
-				delete(lastVideoPLI, receiver.videoSSRC)
+				keyframes.forget(receiver.videoSSRC)
 				delete(videoReceiveStates, receiver)
 			}
 			for receiver := range appDataReceivers {
@@ -1082,14 +1091,13 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 				vh.Marker,
 				media.Payload,
 			)
-			if recoveryNeeded && shouldSendVideoPLI(lastVideoPLI, vh.Ssrc, time.Now()) {
-				packet, feedbackErr := videoRtcp.pictureLossIndication(vh.Ssrc)
-				if feedbackErr == nil {
-					_, feedbackErr = ch.Send(packet)
+			for _, frame := range frames {
+				if rtp.AUHasIDR(frame) {
+					keyframes.arrived(vh.Ssrc)
 				}
-				if feedbackErr != nil {
-					log.Warn().Err(feedbackErr).Uint32("ssrc", vh.Ssrc).Msg("failed to request video keyframe after RTP loss")
-				}
+			}
+			if feedbackErr := keyframes.packet(vh.Ssrc, recoveryNeeded, callVideoSink(call) != nil, time.Now()); feedbackErr != nil {
+				log.Warn().Err(feedbackErr).Uint32("ssrc", vh.Ssrc).Msg("failed to request video keyframe")
 			}
 			for _, frame := range frames {
 				if videoWireFrame < videoWireFrameLimit {

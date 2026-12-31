@@ -21,7 +21,7 @@ const VideoStateDecH264 = "H264"
 
 const (
 	VideoDecRequest = "H264"
-	VideoDecAccept  = "H264,AV1"
+	VideoDecAccept  = "H264" // the only codec the media loop reads
 )
 
 const (
